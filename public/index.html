@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="bakul-token" content="__BAKUL_TOKEN__">
+<title>bakul-reviewer</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f6f3; --surface: #ffffff; --sunken: #f1f1ed;
+    --text: #1b1b19; --muted: #6a6a64; --border: #e2e2dc;
+    --merged: #17794a; --merged-bg: #e3f4ea;
+    --blocked: #b9382c; --blocked-bg: #fbe7e4;
+    --processing: #2259bf; --processing-bg: #e4ecfb;
+    --waiting: #8a5d00; --waiting-bg: #f8eed3;
+    --mono: ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace;
+    --glass: rgba(255, 255, 255, 0.8); --glass-border: rgba(0, 0, 0, 0.09);
+    --glass-control: rgba(0, 0, 0, 0.06); --scrim: rgba(60, 60, 56, 0.22);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #131312; --surface: #1c1c1a; --sunken: #171716;
+      --text: #ebebe6; --muted: #9b9b93; --border: #2d2d2a;
+      --merged: #55c992; --merged-bg: #15301f;
+      --blocked: #f2857a; --blocked-bg: #3a1b18;
+      --processing: #86aef7; --processing-bg: #182743;
+      --waiting: #dcae52; --waiting-bg: #33290f;
+      --glass: rgba(38, 38, 36, 0.76); --glass-border: rgba(255, 255, 255, 0.13);
+      --glass-control: rgba(255, 255, 255, 0.09); --scrim: rgba(0, 0, 0, 0.34);
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 880px; margin: 0 auto; padding: 28px 20px 64px; }
+
+  header { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -0.01em; }
+  .tagline { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+  .conn { text-align: right; font-size: 13px; color: var(--muted); }
+  .conn strong { color: var(--text); font-weight: 550; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--muted); }
+  .dot.ok { background: var(--merged); }
+  .dot.bad { background: var(--blocked); }
+
+  .notice {
+    margin-top: 16px; padding: 12px 14px; border-radius: 10px; font-size: 14px; overflow-wrap: anywhere;
+    border: 1px solid var(--border); background: var(--surface);
+  }
+  .notice.demo, .notice.watch { border-color: var(--waiting); background: var(--waiting-bg); color: var(--waiting); font-weight: 550; }
+  .notice.error { border-color: var(--blocked); }
+
+  .send { margin-top: 20px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+  .send label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+  .send .row { display: flex; gap: 10px; }
+  .send input {
+    flex: 1; min-width: 0; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--sunken); color: var(--text); font: 13.5px var(--mono);
+  }
+  .send input:focus-visible, .send button:focus-visible { outline: 2px solid var(--processing); outline-offset: 1px; }
+  .send button {
+    padding: 9px 18px; border-radius: 8px; border: 0; cursor: pointer; white-space: nowrap;
+    background: var(--text); color: var(--bg); font: inherit; font-weight: 600;
+  }
+  .send button:disabled { opacity: 0.35; cursor: not-allowed; }
+  .send .hint { margin-top: 8px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; min-height: 1.5em; }
+  .send .hint.ok { color: var(--merged); }
+  .send .hint.err { color: var(--blocked); }
+  .send .hint.warn { color: var(--waiting); }
+
+  .summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 16px 0 22px; }
+  .stat { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; }
+  .stat b { display: block; font-size: 24px; font-weight: 650; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 12.5px; color: var(--muted); }
+  .stat.zero b { color: var(--muted); }
+
+  .runs { display: flex; flex-direction: column; gap: 10px; }
+  .run { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  .run > button {
+    all: unset; box-sizing: border-box; cursor: pointer; width: 100%;
+    display: grid; grid-template-columns: auto 1fr auto; gap: 4px 14px; align-items: center; padding: 14px 16px;
+  }
+  .run > button:focus-visible { outline: 2px solid var(--processing); outline-offset: -2px; border-radius: 12px; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px;
+    font-size: 12.5px; font-weight: 600; white-space: nowrap; min-width: 156px; justify-content: center; justify-self: start;
+  }
+  .badge.merged { color: var(--merged); background: var(--merged-bg); }
+  .badge.blocked { color: var(--blocked); background: var(--blocked-bg); }
+  .badge.processing { color: var(--processing); background: var(--processing-bg); }
+  .badge.waiting { color: var(--waiting); background: var(--waiting-bg); }
+  .spin { width: 10px; height: 10px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin 0.9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+
+  .title { min-width: 0; }
+  .title .name { font-weight: 600; overflow-wrap: anywhere; }
+  .title .mr { font-family: var(--mono); font-size: 13.5px; color: var(--muted); margin-left: 6px; }
+  .title .target { font-size: 13px; color: var(--muted); margin-left: 6px; }
+  .when { text-align: right; font-size: 13px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .summaryline { grid-column: 2 / -1; font-size: 13.5px; color: var(--muted); overflow-wrap: anywhere; }
+
+  .detail { border-top: 1px solid var(--border); padding: 14px 16px 16px; background: var(--sunken); }
+  .detail a { color: var(--processing); overflow-wrap: anywhere; text-underline-offset: 2px; }
+  .detail .prtitle { font-weight: 600; }
+  .meta { font-size: 13px; color: var(--muted); margin: 6px 0 12px; overflow-wrap: anywhere; }
+  .meta code { font-family: var(--mono); font-size: 12.5px; }
+  .msgs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .msg { display: grid; grid-template-columns: max-content 1fr; gap: 10px; font-size: 14px; align-items: start; }
+  .msg .time {
+    all: unset; box-sizing: border-box; cursor: pointer; justify-self: start;
+    display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px 1px 9px; border-radius: 999px;
+    font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--processing);
+    background: var(--surface); border: 1px solid var(--border); transition: background 0.15s, border-color 0.15s;
+  }
+  .msg .time::after { content: "›"; font-size: 14px; line-height: 1; opacity: 0.7; }
+  .msg .time:hover { background: var(--processing-bg); border-color: var(--processing); }
+  .msg .time:focus-visible { outline: 2px solid var(--processing); outline-offset: 1px; }
+  .msg .text { overflow-wrap: anywhere; }
+  .msg .text.merged { color: var(--merged); font-weight: 600; }
+  .msg .text.blocked { color: var(--blocked); font-weight: 600; }
+  .msg .more { color: var(--muted); font-size: 13px; }
+  .empty { text-align: center; color: var(--muted); padding: 48px 16px; border: 1px dashed var(--border); border-radius: 12px; }
+  footer { margin-top: 28px; text-align: center; font-size: 12.5px; color: var(--muted); }
+  footer a { color: inherit; }
+
+  /* Message detail sheet: frosted glass over a blurred page. */
+  html:has(dialog[open]) { overflow: hidden; }
+  dialog.sheet {
+    padding: 0; border-radius: 22px; color: var(--text);
+    width: min(720px, calc(100vw - 32px)); max-height: min(82vh, 780px);
+    background: var(--glass); border: 1px solid var(--glass-border);
+    -webkit-backdrop-filter: blur(32px) saturate(180%); backdrop-filter: blur(32px) saturate(180%);
+    box-shadow: 0 30px 90px rgba(0, 0, 0, 0.38), 0 2px 10px rgba(0, 0, 0, 0.12);
+    overflow: hidden;
+  }
+  dialog.sheet[open] { display: flex; flex-direction: column; animation: sheet-in 0.24s cubic-bezier(0.2, 0.9, 0.25, 1); }
+  dialog.sheet::backdrop {
+    background: var(--scrim);
+    -webkit-backdrop-filter: blur(14px) saturate(130%); backdrop-filter: blur(14px) saturate(130%);
+    animation: scrim-in 0.24s ease;
+  }
+  /* Without blur support, see-through glass is hard to read: fall back to a solid surface. */
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    dialog.sheet { background: var(--surface); }
+    dialog.sheet::backdrop { background: rgba(0, 0, 0, 0.6); }
+  }
+  @keyframes sheet-in { from { opacity: 0; transform: scale(0.96) translateY(8px); } }
+  @keyframes scrim-in { from { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { dialog.sheet[open], dialog.sheet::backdrop { animation: none; } }
+
+  .sheet-head { display: flex; align-items: flex-start; gap: 12px; padding: 18px 18px 14px 22px; border-bottom: 1px solid var(--glass-border); }
+  .sheet-head > div { flex: 1; min-width: 0; }
+  .sheet-title { font-size: 16px; font-weight: 650; overflow-wrap: anywhere; }
+  .sheet-title .mr { font-family: var(--mono); font-weight: 500; font-size: 14px; color: var(--muted); margin-left: 6px; }
+  .sheet-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 4px; font-size: 13px; color: var(--muted); }
+  .sheet-meta a { color: var(--processing); text-underline-offset: 2px; }
+  .sheet-close {
+    all: unset; box-sizing: border-box; cursor: pointer; flex: none; width: 30px; height: 30px; border-radius: 50%;
+    display: grid; place-items: center; font-size: 13px; color: var(--muted); background: var(--glass-control);
+  }
+  .sheet-close:hover { color: var(--text); }
+  .sheet-close:focus-visible { outline: 2px solid var(--processing); outline-offset: 2px; }
+  .sheet-body { padding: 16px 22px 22px; overflow: auto; overscroll-behavior: contain; }
+
+  .md { font-size: 14.5px; line-height: 1.6; overflow-wrap: anywhere; }
+  .md > :first-child { margin-top: 0; }
+  .md > :last-child { margin-bottom: 0; }
+  .md p, .md ul, .md ol, .md pre, .md blockquote { margin: 0 0 12px; }
+  .md h2, .md h3, .md h4, .md h5, .md h6 { margin: 18px 0 8px; line-height: 1.3; font-weight: 650; }
+  .md h2 { font-size: 18px; } .md h3 { font-size: 16px; } .md h4, .md h5, .md h6 { font-size: 14.5px; }
+  .md ul, .md ol { padding-left: 22px; }
+  .md li { margin: 4px 0; }
+  .md li > ul, .md li > ol { margin: 4px 0 0; }
+  .md a { color: var(--processing); text-underline-offset: 2px; }
+  .md code { font-family: var(--mono); font-size: 0.9em; background: var(--glass-control); padding: 1px 5px; border-radius: 5px; }
+  .md pre { background: var(--glass-control); padding: 12px 14px; border-radius: 10px; overflow: auto; }
+  .md pre code { background: none; padding: 0; white-space: pre; }
+  .md blockquote { padding: 2px 0 2px 12px; border-left: 3px solid var(--glass-border); color: var(--muted); }
+  .md hr { border: 0; border-top: 1px solid var(--glass-border); margin: 16px 0; }
+
+  @media (max-width: 560px) {
+    .summary { grid-template-columns: repeat(2, 1fr); }
+    .run > button { grid-template-columns: 1fr auto; }
+    .title { grid-column: 1 / -1; grid-row: 2; }
+    .summaryline { grid-column: 1 / -1; }
+    .send .row { flex-direction: column; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>bakul-reviewer</h1>
+      <div class="tagline" id="tagline">AI code review and merge gatekeeper</div>
+    </div>
+    <div class="conn" id="conn"><span class="dot"></span>Connecting…</div>
+  </header>
+
+  <div id="notices"></div>
+
+  <form class="send" id="send" autocomplete="off">
+    <label for="url">Request a review</label>
+    <div class="row">
+      <input id="url" type="text" spellcheck="false" autocapitalize="off" placeholder="Pull request or merge request URL">
+      <button type="submit" id="sendBtn" disabled>Request review</button>
+    </div>
+    <div class="hint" id="sendHint" role="status"></div>
+  </form>
+
+  <section class="summary" id="summary" aria-label="Status summary"></section>
+  <section class="runs" id="runs" aria-live="polite"></section>
+
+  <footer>All history on this page is read from pull request comments. Nothing is stored locally.</footer>
+</main>
+
+<dialog class="sheet" id="detail" aria-labelledby="detailTitle">
+  <div class="sheet-head">
+    <div>
+      <div class="sheet-title" id="detailTitle"></div>
+      <div class="sheet-meta" id="detailMeta"></div>
+    </div>
+    <button type="button" class="sheet-close" id="detailClose" aria-label="Close">✕</button>
+  </div>
+  <div class="sheet-body" id="detailBody"></div>
+</dialog>
+
+<script type="module">
+import { renderMarkdown } from "/markdown.js";
+
+const POLL_MS = 4000;
+const BUCKETS = [
+  ["waiting", "Waiting"],
+  ["processing", "In progress"],
+  ["merged", "Merged"],
+  ["blocked", "Blocked"],
+];
+const STATUS_LABEL = {
+  queued: "Queued",
+  reviewing: "Reviewing",
+  merging: "Merging",
+  awaiting_approval: "Needs approval",
+  merged: "Merged",
+  blocked: "Changes requested",
+  failed: "Failed",
+  denied: "Denied",
+  superseded: "Superseded",
+};
+const MESSAGE_LABEL = { started: "Review started", review: "Review", status: "Status", deploy: "Deploy" };
+const ICON = { queued: "⏳", awaiting_approval: "⏸", merged: "✓", blocked: "✕", failed: "✕", denied: "✕", superseded: "↷" };
+const SPINNING = new Set(["reviewing", "merging"]);
+const PULL_URL_RE = /^https:\/\/[^\s/]+\/.+\/(?:pull|-\/merge_requests)\/\d+\/?$/;
+
+const open = new Set();
+let firstRender = true;
+let lastSignature = "";
+let clockOffset = 0;
+let currentRuns = [];
+let currentState = null;
+let hintKind = "";
+
+const $ = (id) => document.getElementById(id);
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+function link(href, text, className) {
+  if (!/^https:\/\//.test(href ?? "")) return el("span", className, text);
+  const node = el("a", className, text);
+  node.href = href;
+  node.target = "_blank";
+  node.rel = "noopener noreferrer";
+  return node;
+}
+const timeOf = (ms) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const dateOf = (ms) => new Date(ms).toLocaleDateString([], { day: "numeric", month: "short" });
+function duration(ms) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return s + "s";
+  if (s < 3600) return Math.floor(s / 60) + "m " + (s % 60) + "s";
+  return Math.floor(s / 3600) + "h " + Math.floor((s % 3600) / 60) + "m";
+}
+const now = () => Date.now() + clockOffset;
+const isActive = (run) => run.status === "queued" || run.status === "reviewing" || run.status === "merging";
+const firstLine = (text) => (text.split("\n").find((line) => line.trim()) || "").replace(/^#+\s*/, "").replace(/\*\*|`/g, "");
+
+function renderConn(state, unreachable) {
+  const conn = $("conn");
+  conn.replaceChildren();
+  const dot = el("span", "dot");
+  conn.append(dot);
+  if (unreachable) {
+    dot.classList.add("bad");
+    conn.append("The local server is not responding");
+    return;
+  }
+  const accounts = [...new Set(state.repos.map((repo) => repo.account).filter(Boolean))];
+  const healthy = state.fetchedAt > 0 && state.errors.length === 0;
+  dot.classList.add(healthy ? "ok" : state.fetchedAt > 0 ? "bad" : "");
+  if (state.fetchedAt === 0) {
+    conn.append("Connecting…");
+    return;
+  }
+  conn.append(healthy ? "Connected as " : "Connection problem ", el("strong", "", accounts.map((a) => "@" + a).join(", ")));
+  conn.append(el("div", "", "Updated " + new Date(state.fetchedAt).toLocaleTimeString()));
+}
+
+function renderNotices(state) {
+  const box = $("notices");
+  box.replaceChildren();
+  if (state.demo) box.append(el("div", "notice demo", "DEMO MODE: made-up repositories and reviews. Nothing here touches a real git host."));
+  if (!state.reviewing) box.append(el("div", "notice watch", "WATCH ONLY: this instance shows status but does not review or merge."));
+  for (const error of state.errors) box.append(el("div", "notice error", error.repo + ": " + error.message));
+}
+
+function renderSummary(runs) {
+  const box = $("summary");
+  box.replaceChildren();
+  for (const [key, label] of BUCKETS) {
+    const count = runs.filter((run) => run.bucket === key).length;
+    const stat = el("div", "stat" + (count === 0 ? " zero" : ""));
+    stat.append(el("b", "", String(count)), el("span", "", label));
+    box.append(stat);
+  }
+}
+
+function badge(run) {
+  const node = el("span", "badge " + run.bucket);
+  node.append(SPINNING.has(run.status) ? el("span", "spin") : el("span", "", ICON[run.status] || ""), STATUS_LABEL[run.status]);
+  return node;
+}
+
+function whenText(run) {
+  const requested = dateOf(run.requestedAt) + ", " + timeOf(run.requestedAt);
+  if (run.finishedAt) return requested + " · " + duration(run.finishedAt - run.requestedAt);
+  const verb = run.status === "reviewing" || run.status === "merging" ? " · running " : " · waiting ";
+  return requested + verb + duration(now() - run.requestedAt);
+}
+
+function countsText(counts) {
+  const parts = ["critical", "high", "medium", "low", "nit"].filter((s) => counts[s] > 0).map((s) => counts[s] + " " + s);
+  return parts.length ? parts.join(" · ") : "no findings";
+}
+
+function openDetail(run, message) {
+  $("detailTitle").replaceChildren(run.repo, el("span", "mr", run.ref));
+  const meta = $("detailMeta");
+  const when = new Date(message.date).toLocaleString([], { dateStyle: "long", timeStyle: "medium" });
+  meta.replaceChildren(el("span", "", MESSAGE_LABEL[message.type] || "Comment"), el("span", "", when));
+  if (message.url) meta.append(link(message.url, "Open on " + (run.host === "gitlab" ? "GitLab" : "GitHub")));
+
+  const content = el("div", "md");
+  content.append(renderMarkdown(message.text));
+  const body = $("detailBody");
+  body.replaceChildren(content);
+  body.scrollTop = 0;
+  $("detail").showModal();
+}
+$("detailClose").addEventListener("click", () => $("detail").close());
+// A click on the blurred area outside the card closes the sheet.
+$("detail").addEventListener("click", (event) => {
+  if (event.target === $("detail")) $("detail").close();
+});
+
+function renderMessage(message, run) {
+  const row = el("li", "msg");
+  const time = el("button", "time", timeOf(message.date));
+  time.type = "button";
+  time.title = "Show the full comment";
+  time.setAttribute("aria-label", "Show the full comment from " + timeOf(message.date));
+  time.addEventListener("click", () => openDetail(run, message));
+
+  const body = el("div");
+  const isLast = message === run.messages.at(-1);
+  const tone = isLast && run.bucket === "merged" ? " merged" : isLast && run.bucket === "blocked" ? " blocked" : "";
+  body.append(el("div", "text" + tone, firstLine(message.text)));
+  if (message.text.trim().includes("\n")) body.append(el("div", "more", "Click the time to read the full comment."));
+  row.append(time, body);
+  return row;
+}
+
+function renderRun(run) {
+  const card = el("article", "run");
+  const head = el("button");
+  head.type = "button";
+  head.setAttribute("aria-expanded", String(open.has(run.id)));
+
+  const title = el("div", "title");
+  title.append(el("span", "name", run.repo), el("span", "mr", run.ref), el("span", "target", "→ " + run.targetBranch));
+  const when = el("div", "when", whenText(run));
+  if (!run.finishedAt) when.dataset.runId = run.id;
+  head.append(badge(run), title, when);
+  head.append(el("div", "summaryline", run.summary || (run.status === "queued" ? "Waiting for the reviewer to pick this up." : run.title)));
+  head.addEventListener("click", () => {
+    open.has(run.id) ? open.delete(run.id) : open.add(run.id);
+    lastSignature = "";
+    renderRuns(currentRuns);
+  });
+  card.append(head);
+
+  if (open.has(run.id)) {
+    const detail = el("div", "detail");
+    detail.append(link(run.url, run.title, "prtitle"));
+    const meta = el("div", "meta");
+    meta.append("Requested by @" + run.requester + " · ", el("code", "", run.sourceBranch), " → ", el("code", "", run.targetBranch));
+    if (run.headSha) meta.append(" · commit ", el("code", "", run.headSha.slice(0, 7)));
+    if (run.counts) meta.append(" · " + countsText(run.counts));
+    if (run.approval) meta.append(" · approved by @" + run.approval.by);
+    if (run.deploy) meta.append(" · deploy " + (run.deploy === "ok" ? "finished" : "failed"));
+    detail.append(meta);
+
+    if (run.messages.length) {
+      const list = el("ul", "msgs");
+      for (const message of run.messages) list.append(renderMessage(message, run));
+      detail.append(list);
+    } else {
+      detail.append(el("div", "meta", "The reviewer has not responded to this request yet."));
+    }
+    card.append(detail);
+  }
+  return card;
+}
+
+function renderRuns(runs) {
+  currentRuns = runs;
+  const signature = JSON.stringify(runs) + [...open].join(",");
+  if (signature === lastSignature) return;
+  lastSignature = signature;
+  const box = $("runs");
+  box.replaceChildren();
+  if (runs.length === 0) {
+    const command = currentState ? currentState.commands.review : "/bakulreview";
+    box.append(el("div", "empty", "No review requests yet. Comment " + command + " on a pull request to start one."));
+    return;
+  }
+  for (const run of runs) box.append(renderRun(run));
+}
+
+function render(state) {
+  currentState = state;
+  clockOffset = state.now - Date.now();
+  $("tagline").textContent = "Watching " + state.repos.map((repo) => repo.repo).join(", ");
+  renderConn(state, false);
+  renderNotices(state);
+  renderSummary(state.runs);
+  if (firstRender && state.runs.length) {
+    open.add((state.runs.find(isActive) || state.runs[0]).id);
+    firstRender = false;
+  }
+  renderRuns(state.runs);
+  const busy = state.runs.filter(isActive).length;
+  document.title = (busy ? "(" + busy + " active) " : "") + "bakul-reviewer";
+  // Keep the default hint in step with the configured command, without wiping a result message.
+  if (!hintKind && !$("url").value.trim() && !sending) setHint(defaultHint());
+}
+
+async function poll() {
+  try {
+    const res = await fetch("/api/state", { cache: "no-store" });
+    render(await res.json());
+  } catch {
+    renderConn(null, true);
+  }
+}
+
+setInterval(() => {
+  for (const node of document.querySelectorAll(".when[data-run-id]")) {
+    const run = currentRuns.find((r) => r.id === node.dataset.runId);
+    if (run && !run.finishedAt) node.textContent = whenText(run);
+  }
+}, 1000);
+
+// ---------- request form ----------
+const TOKEN = document.querySelector('meta[name="bakul-token"]').content;
+let sending = false;
+let duplicateConfirmed = "";
+
+const inputUrl = () => $("url").value.trim().replace(/\/$/, "");
+const validUrl = () => PULL_URL_RE.test(inputUrl());
+function defaultHint() {
+  const command = currentState ? currentState.commands.review : "/bakulreview";
+  return "Posts " + command + " on that pull request. A clean review can merge it, so only request what is ready.";
+}
+function setHint(text, kind) {
+  hintKind = kind || "";
+  const hint = $("sendHint");
+  hint.textContent = text;
+  hint.className = "hint" + (kind ? " " + kind : "");
+}
+function syncForm() {
+  $("sendBtn").disabled = sending || !validUrl();
+  $("sendBtn").textContent = sending ? "Requesting…" : "Request review";
+}
+
+$("url").addEventListener("input", () => {
+  duplicateConfirmed = "";
+  if (!inputUrl() || validUrl()) setHint(defaultHint());
+  else setHint("Expected a URL like https://github.com/owner/repo/pull/12 or https://gitlab.com/group/project/-/merge_requests/34", "warn");
+  syncForm();
+});
+
+$("send").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!validUrl() || sending) return;
+  const url = inputUrl();
+
+  const running = currentRuns.find((run) => isActive(run) && run.url.replace(/\/$/, "") === url);
+  if (running && duplicateConfirmed !== url) {
+    duplicateConfirmed = url;
+    setHint(running.repo + " " + running.ref + " already has a review in progress. Click again to request another one anyway.", "warn");
+    return;
+  }
+
+  sending = true;
+  syncForm();
+  setHint("Posting the request…");
+  try {
+    const res = await fetch("/api/request", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Bakul-Token": TOKEN },
+      body: JSON.stringify({ url }),
+    });
+    const body = await res.json();
+    if (!body.ok) throw new Error(body.error || "The request failed.");
+    $("url").value = "";
+    duplicateConfirmed = "";
+    setHint("Review requested on " + body.repo + (body.ref ? " " + body.ref : "") + ".", "ok");
+    poll();
+  } catch (err) {
+    setHint(err.message || "The local server is not responding.", "err");
+  } finally {
+    sending = false;
+    syncForm();
+  }
+});
+
+setHint(defaultHint());
+poll();
+setInterval(poll, POLL_MS);
+</script>
+</body>
+</html>
