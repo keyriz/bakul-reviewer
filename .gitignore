@@ -1,0 +1,11 @@
+node_modules/
+.claude/
+
+# Local configuration and secrets: never commit these.
+bakul.config.json
+.env
+.env.*
+!.env.example
+
+# Reviewer working data (clones, review sessions).
+.bakul/

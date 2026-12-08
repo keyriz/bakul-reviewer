@@ -1,0 +1,24 @@
+{
+  "repos": [
+    { "host": "github", "repo": "your-org/your-repo" },
+    { "host": "gitlab", "repo": "your-group/your-project" }
+  ],
+  "requesters": "members",
+  "maintainers": ["your-username"],
+  "protectedBranches": ["main", "master", "production", "release/*"],
+  "merge": {
+    "auto": true,
+    "method": "merge",
+    "blockOn": ["critical", "high", "medium"]
+  },
+  "engine": {
+    "command": "claude",
+    "model": null,
+    "timeoutMinutes": 20,
+    "maxBudgetUsd": null
+  },
+  "deploy": {},
+  "pollSeconds": 30,
+  "historyDays": 14,
+  "port": 4517
+}

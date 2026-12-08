@@ -1,0 +1,46 @@
+{
+  "name": "bakul-reviewer",
+  "version": "0.1.0",
+  "description": "AI code review and merge gatekeeper for GitHub and GitLab. Requesters ask with a pull request comment; the reviewer runs Claude Code, posts the review, and merges when it is clean.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Keyriz",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/keyriz/bakul-reviewer.git"
+  },
+  "homepage": "https://github.com/keyriz/bakul-reviewer#readme",
+  "bugs": {
+    "url": "https://github.com/keyriz/bakul-reviewer/issues"
+  },
+  "keywords": [
+    "code-review",
+    "ai",
+    "claude",
+    "claude-code",
+    "github",
+    "gitlab",
+    "merge-request",
+    "pull-request",
+    "automation"
+  ],
+  "bin": {
+    "bakul": "bin/bakul.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "public",
+    "skills",
+    "bakul.config.example.json"
+  ],
+  "scripts": {
+    "start": "node bin/bakul.js serve",
+    "demo": "node bin/bakul.js serve --demo",
+    "doctor": "node bin/bakul.js doctor",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20.12"
+  }
+}
