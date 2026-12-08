@@ -57,7 +57,7 @@ function realPath(dir) {
 
 /** The reviewer skill as one block of text: SKILL.md (without front matter) plus its references. */
 export function loadSkill(skillDir = SKILL_DIR) {
-  const main = fs.readFileSync(path.join(skillDir, "SKILL.md"), "utf8").replace(/^---\n[\s\S]*?\n---\n/, "");
+  const main = fs.readFileSync(path.join(skillDir, "SKILL.md"), "utf8").replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "");
   const referencesDir = path.join(skillDir, "references");
   const references = fs.existsSync(referencesDir)
     ? fs.readdirSync(referencesDir).filter((name) => name.endsWith(".md")).sort()

@@ -84,6 +84,14 @@ test("git host tokens are not passed to the engine", () => {
   assert.deepEqual(Object.keys(env).sort(), ["ANTHROPIC_API_KEY", "PATH"]);
 });
 
+test("front matter is removed from a skill checked out with Windows line endings", () => {
+  const skillDir = fs.mkdtempSync(path.join(os.tmpdir(), "bakul-skill-"));
+  fs.writeFileSync(path.join(skillDir, "SKILL.md"), "---\r\nname: demo\r\ndescription: A demo.\r\n---\r\n\r\n# Demo skill\r\n\r\nReview it.\r\n");
+  const skill = loadSkill(skillDir);
+  assert.ok(skill.startsWith("# Demo skill"));
+  assert.doesNotMatch(skill, /name: demo/);
+});
+
 test("the prompt carries the skill and fences pull request text as data", () => {
   const skill = loadSkill();
   assert.match(skill, /blast radius/i);
